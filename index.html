@@ -40,6 +40,7 @@ li:last-child{border:0}
 li b{font-weight:600}
 li button{background:none;border:0;color:var(--over);font-size:20px;padding:4px 10px}
 h2{font-size:15px;margin:0 0 8px;color:var(--mut);font-weight:600}
+select{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;flex:0 0 130px}
 textarea{width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:84px;resize:vertical;margin-bottom:8px}
 #aiOut{margin-top:12px}#aiOut li{padding:8px 0}
 .tot{display:flex;justify-content:space-between;font-weight:700;padding:10px 0}
@@ -79,15 +80,25 @@ textarea{width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px
   <div class="card"><h2>Mai étkezések</h2><ul id="list"></ul><div class="mut" id="empty">Még nincs bejegyzés.</div></div>
 
   <div class="card">
+    <h2>Saját étel az adatbázisba</h2>
+    <div class="row"><input id="fName" placeholder="Étel neve (pl. pogácsa)" autocomplete="off"></div>
+    <div class="row"><input id="fKcal" type="number" inputmode="decimal" min="0" placeholder="kcal"><select id="fMode"><option value="100">kcal / 100 g</option><option value="db">kcal / 1 db</option></select></div>
+    <div class="row"><input id="fG" type="number" inputmode="decimal" min="0" placeholder="1 db hány gramm? (nem kötelező)"></div>
+    <button class="btn" id="fAdd">Mentés az adatbázisba</button>
+    <div class="mut" id="fMsg" style="margin-top:8px"></div>
+    <ul id="fList" style="margin-top:8px"></ul>
+  </div>
+
+  <div class="card">
     <h2>Napi kalóriacél</h2>
     <div class="row"><input id="goal" type="number" inputmode="numeric" min="0"><button class="btn s" id="saveGoal">Mentés</button></div>
   </div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let goal=2000,log={},day=new Date();
-function load(){try{const g=localStorage.getItem('kcal_goal');if(g)goal=+g;const l=localStorage.getItem('kcal_log');if(l)log=JSON.parse(l)||{}}catch(e){}}
-function save(){try{localStorage.setItem('kcal_goal',goal);localStorage.setItem('kcal_log',JSON.stringify(log))}catch(e){}}
+let goal=2000,log={},day=new Date(),custom=[];
+function load(){try{const g=localStorage.getItem('kcal_goal');if(g)goal=+g;const l=localStorage.getItem('kcal_log');if(l)log=JSON.parse(l)||{};const c=localStorage.getItem('kcal_foods');if(c){const a=JSON.parse(c);if(Array.isArray(a))custom=a.filter(x=>x&&x.n&&x.k>=0&&x.g>0)}}catch(e){}}
+function save(){try{localStorage.setItem('kcal_goal',goal);localStorage.setItem('kcal_log',JSON.stringify(log));localStorage.setItem('kcal_foods',JSON.stringify(custom))}catch(e){}}
 function key(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function title(){const t=new Date();if(key(t)===key(day))return'Ma';const y=new Date();y.setDate(y.getDate()-1);if(key(y)===key(day))return'Tegnap';return day.toLocaleDateString('hu-HU',{month:'long',day:'numeric',weekday:'short'})}
 function render(){
@@ -136,8 +147,9 @@ const FOOD='tojas;143;55|kenyer;265;30|teljes kiorlesu kenyer,barna kenyer;250;3
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const DB=FOOD.split('|').map(r=>{const p=r.split(';');return{kw:p[0].split(',').map(norm),kcal:+p[1],g:+p[2]}});
 const UN={kg:1000,dkg:10,gramm:1,gr:1,g:1,ml:1,dl:100,cl:10,liter:1000,l:1000,ek:15,evokanal:15,tk:5,teaskanal:5,csesze:200,bogre:250,pohar:200,doboz:330,kocka:5};
+function customDB(){return custom.map(c=>({kw:[norm(c.n).trim()],kcal:c.k,g:c.g}))}
 function findFood(s){let best=null,bl=0;const w=s.split(/[^a-z0-9]+/).filter(Boolean);
-  for(const f of DB)for(const k of f.kw){const hit=k.includes(' ')?s.includes(k):w.some(x=>x.startsWith(k));if(hit&&k.length>bl){best=f;bl=k.length}}
+  for(const f of customDB().concat(DB))for(const k of f.kw){const hit=k.includes(' ')?s.includes(k):w.some(x=>x.startsWith(k));if(hit&&k.length>bl){best=f;bl=k.length}}
   return best}
 function parseSeg(raw){
   const s=norm(raw).trim();if(!s)return null;
@@ -160,9 +172,38 @@ $('dbBtn').onclick=()=>{
   const items=parts.map(parseSeg).filter(Boolean);
   const miss=items.filter(i=>i.miss).map(i=>i.miss);
   if(items.length===miss.length){$('aiOut').hidden=true;est=null;aiStatus('Egyik t\u00e9telt sem ismertem fel az adatb\u00e1zisb\u00f3l. Pr\u00f3b\u00e1ld \u00e1tfogalmazni, haszn\u00e1ld az AI-becsl\u00e9st, vagy add meg k\u00e9zzel a kcal-t.');return}
-  showEst({name:parts.join(', ').slice(0,60),items,total:items.reduce((a,b)=>a+b.k,0)},miss.length?'Nem tal\u00e1lhat\u00f3: '+miss.join(', ')+'. Ezeket vedd fel k\u00e9zzel. A t\u00f6bbi t\u00e9tel becs\u00fclt \u00e9rt\u00e9k.':'Offline adatb\u00e1zis alapj\u00e1n sz\u00e1molt, t\u00e1j\u00e9koztat\u00f3 \u00e9rt\u00e9k.');
+  showEst({name:parts.join(', ').slice(0,60),items,total:items.reduce((a,b)=>a+b.k,0)},miss.length?'Nem tal\u00e1lhat\u00f3: '+miss.join(', ')+'. Ezeket vedd fel k\u00e9zzel, vagy add hozz\u00e1 a Saj\u00e1t \u00e9telek r\u00e9szben. A t\u00f6bbi t\u00e9tel becs\u00fclt \u00e9rt\u00e9k.':'Offline adatb\u00e1zis alapj\u00e1n sz\u00e1molt, t\u00e1j\u00e9koztat\u00f3 \u00e9rt\u00e9k.');
 };
-load();render();
+function renderFoods(){
+  const ul=$('fList');ul.innerHTML='';
+  custom.forEach((c,i)=>{
+    const li=document.createElement('li');const sp=document.createElement('span');
+    const b=document.createElement('b');b.textContent=c.n;
+    const m=document.createElement('span');m.className='mut';m.textContent=' · '+Math.round(c.k*10)/10+' kcal/100 g · 1 db ≈ '+Math.round(c.g)+' g';
+    sp.append(b,m);
+    const x=document.createElement('button');x.textContent='✕';x.setAttribute('aria-label','Törlés');
+    x.onclick=()=>{custom.splice(i,1);save();renderFoods()};
+    li.append(sp,x);ul.appendChild(li);
+  });
+}
+$('fAdd').onclick=()=>{
+  const n=$('fName').value.trim(),v=parseFloat($('fKcal').value),mode=$('fMode').value;
+  let g=parseFloat($('fG').value);
+  const msg=t=>{$('fMsg').textContent=t};
+  if(!n){msg('Add meg az étel nevét.');return}
+  if(!(v>=0)){msg('Add meg a kalóriaértéket.');return}
+  let k100;
+  if(mode==='db'){g=g>0?g:100;k100=v*100/g}
+  else{k100=v;if(!(g>0))g=100}
+  const key=norm(n).trim();
+  const idx=custom.findIndex(c=>norm(c.n).trim()===key);
+  const item={n:n.slice(0,40),k:k100,g};
+  if(idx>=0)custom[idx]=item;else custom.push(item);
+  save();renderFoods();
+  $('fName').value='';$('fKcal').value='';$('fG').value='';
+  msg('Elmentve. Mostantól a becslés felismeri: '+n+'.');
+};
+load();render();renderFoods();
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 </script>
 </body>
